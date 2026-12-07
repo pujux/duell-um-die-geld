@@ -350,7 +350,7 @@ const VIEWS = {
     const played = new Set(state.used).size;
     return `
       <h1>Fortschritt übertragen</h1>
-      <p class="muted">Öffne diesen Link auf dem anderen Handy. Dort werden die ${played} gespielten Fragen übernommen, damit nichts doppelt kommt.</p>
+      <p class="muted">Öffne diesen Link auf dem anderen Handy. Dort wird übernommen, was hier schon gespielt wurde (${played === 1 ? '1 Frage' : `${played} Fragen`}), damit nichts doppelt kommt.</p>
       <div class="card small" style="overflow-wrap:anywhere">${esc(transferLink())}</div>
       <div class="spacer"></div>
       <p class="muted small" role="status">${esc(shareNotice)}</p>
@@ -361,12 +361,17 @@ const VIEWS = {
 
   import() {
     const known = new Set(state.used);
+    const total = pendingImport.length;
     const fresh = pendingImport.filter(i => !known.has(i)).length;
+    const summary =
+      total === 0 ? 'Der Link enthält keine gespielten Fragen.'
+      : (total === 1 ? 'Der Link enthält 1 gespielte Frage. ' : `Der Link enthält ${total} gespielte Fragen. `) + (
+        fresh === 0 ? (total === 1 ? 'Sie ist' : 'Alle sind') + ' auf diesem Handy schon als gespielt markiert.'
+        : fresh === 1 ? (total === 1 ? 'Sie ist' : '1 davon ist') + ' auf diesem Handy noch offen und wird danach als gespielt markiert.'
+        : `${fresh === total ? 'Alle' : `${fresh} davon`} sind auf diesem Handy noch offen und werden danach als gespielt markiert.`);
     return `
       <h1>Fortschritt übernehmen?</h1>
-      <p class="muted">Der Link enthält ${pendingImport.length} gespielte Fragen. ${fresh
-        ? `${fresh} davon sind auf diesem Handy noch offen und werden danach als gespielt markiert.`
-        : 'Alle davon sind auf diesem Handy schon als gespielt markiert.'}</p>
+      <p class="muted">${summary}</p>
       <p class="muted small">Was auf diesem Handy schon gespielt wurde, bleibt erhalten.</p>
       <div class="spacer"></div>
       <button class="primary" data-act="acceptImport" autofocus>Übernehmen</button>
