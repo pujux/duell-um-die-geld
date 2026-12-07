@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1712">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Duell um die Geld</title>
+<style>
+  :root {
+    --bg: #0e1712; --card: #16241c; --card-2: #1c2e23; --line: #2a4233;
+    --text: #f1f5f2; --muted: #9fb3a7; --gold: #f2c14e; --gold-ink: #1d1606; --danger: #e8796e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
+  main { max-width: 560px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; gap: 16px;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+  h1 { font-size: 28px; line-height: 1.15; margin: 8px 0 0; letter-spacing: -0.01em; }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
+  p { margin: 0; }
+  .muted { color: var(--muted); }
+  .small { font-size: 14px; }
+  .spacer { flex: 1; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .stack { display: flex; flex-direction: column; gap: 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+  .card.revealed { animation: pop .25s ease-out; }
+  @keyframes pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .badge { display: inline-block; font-size: 13px; padding: 3px 10px; border-radius: 99px; background: var(--card-2); border: 1px solid var(--line); color: var(--muted); }
+  .question { font-size: 23px; line-height: 1.3; font-weight: 650; }
+  .answer { font-size: 34px; font-weight: 800; color: var(--gold); line-height: 1.15; overflow-wrap: break-word; }
+  .answer.long { font-size: 26px; }
+  .hidden-card { border-style: dashed; color: var(--muted); text-align: center; padding: 14px; background: transparent; }
+  .instruction { background: var(--card-2); border-radius: 12px; padding: 12px 14px; font-size: 15px; color: var(--muted); }
+  button { font: inherit; border: 0; border-radius: 14px; padding: 16px; font-weight: 650; cursor: pointer; width: 100%;
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  button:focus-visible, a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .primary { background: var(--gold); color: var(--gold-ink); font-size: 18px; }
+  .primary:active { filter: brightness(.92); }
+  .ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  .link { background: none; color: var(--muted); padding: 10px; font-weight: 500; text-decoration: underline; }
+  .danger { color: var(--danger); }
+  a { color: var(--gold); }
+  .progress { display: flex; gap: 6px; }
+  .progress span { flex: 1; height: 5px; border-radius: 3px; background: var(--line); }
+  .progress span.on { background: var(--gold); }
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"></main>
+
+<script>
+const QUESTIONS = [
+{"cat": "Tech", "q": "In welchem Jahr erschien GTA V?", "tip1": "Fans warten mittlerweile mehr als 10 Jahre auf GTA VI", "tip2": "In dem Jahr, in dem „Breaking Bad“ endete und der Papstwechsel von Benedikt XVI. zu Franziskus Schlagzeilen machte, kam auch GTA V heraus.", "answer": "2013 (Jahr)", "ref": "https://t3n.de/news/gta-5-10-jahre-alt-gta6-gruende-wartezeit-1380622/"},
+{"cat": "Tech", "q": "Wann kam das ikonische Nokia 3210 auf den Markt?", "tip1": "Nina Chuba ist ein Jahr älter als das Handy", "tip2": "Man hat dieses Handy noch mit D-Mark bezahlt", "answer": "1999 (Jahr)", "ref": "https://de.wikipedia.org/wiki/Nokia_3210"},
+{"cat": "Tech", "q": "In welchem Jahr wurde der erste Game Boy veröffentlicht?", "tip1": "Im selben Jahr startete ProSieben", "tip2": "David Hasselhoff veröffentlichte „Looking for Freedom“", "answer": "1989", "ref": "https://www.nintendo.com/de-de/Hardware/Unternehmensgeschichte/Game-Boy"},
+{"cat": "Tech", "q": "In welchem Jahr wurde Google gegründet?", "tip1": "Apple bringt im gleichen Jahr den iMac auf den Markt.", "tip2": "Brasilien wird im selben Jahr Fußball-Vizeweltmeister.", "answer": "1998 (Jahr)", "ref": "https://www1.wdr.de/stichtag/stichtag-google-100.html"},
+{"cat": "Tech", "q": "In welchem Jahr wurde das erste iPhone vorgestellt?", "tip1": "Das erste iPad wurde von Apple-Mitgründer Steve Jobs am 27. Januar 2010 in San Francisco vorgestellt und im April 2010 veröffentlicht.", "tip2": "Im gleichen Jahr erschien der letzte Harry-Potter-Band.", "answer": "2007 (Jahr)", "ref": "https://de.wikipedia.org/wiki/IPhone_(1._Generation)"},
+{"cat": "Tech", "q": "Wie groß ist der Durchmesser einer CD?", "tip1": "Die Zahl entspricht in etwa der Höhe einer 330-ml-Getränkedose", "tip2": "Eine Schallplatte ist mit 30,5 cm mehr als doppelt so groß", "answer": "12 (Zentimeter)", "ref": "https://de.wikipedia.org/wiki/Compact_Disc"},
+{"cat": "Tech", "q": "In welchem Jahr wurde das Spiel „Pacman“ veröffentlicht?", "tip1": "Das Spiel Pong ist 8 Jahre älter und Donkey Kong wurde erst ein Jahr später veröffentlicht.", "tip2": "Zum Zeitpunkt der Veröffentlichung ist Deutschland amtierender Fußball-Europameister.", "answer": "1980 (Jahr)", "ref": "https://www.gamersglobal.de/report/pac-man?page=04%2C1"},
+{"cat": "Tech", "q": "Wie viel Prozent des gesamten Datenverkehrs im Internet entfallen auf YouTube?", "tip1": "Die offizielle Residenz des britischen Premierministers befindet sich in gleicher Hausnummer in der Downing Street.", "tip2": "Rund genauso viel Prozent des Süßwasseranteils auf der Erde findet man im Eis der Arktis.", "answer": "10 (Prozent)", "ref": "https://de.wikipedia.org/wiki/YouTube#:~:text=Nach%20Berechnungen%20eines%20US%2DUnternehmens%5B109%5D%20entfallen%20auf%20YouTube%2010%20Prozent%20des%20gesamten%20Datenverkehrs%20im%20Internet%20und%2020%20Prozent%20des%20HTTP%2DAufkommens.%5B110%5D"},
+{"cat": "Welt - Länder", "q": "Welches Jahr haben wir laut dem Buddhistischen Kalender? (Stand 2026)", "tip1": "Die Herstellung eines einzigen Baumwoll-T-Shirts braucht etwa doppelt so viele Liter Wasser", "tip2": "Ein erwachsener Mann braucht etwas weniger Kalorien je Tag um seinen Energiebedarf zu decken", "answer": "2569 (Jahr)", "ref": "https://de.wikipedia.org/wiki/Buddhistische_Zeitrechnung"},
+{"cat": "Welt - Länder", "q": "Wie lang ist der längste Zug der Welt? (Weltrekord, in Metern)", "tip1": "Zur Weltrekordaufstellung zogen acht Lokomotiven 682 mit Erz beladene Waggons", "tip2": "Der längste regelmäßig verkehrende Zug der Welt fährt in Mauretanien (ca. 3 km).", "answer": "7.350 (Meter)", "ref": "https://www.t-online.de/mobilitaet/bus-bahn/id_100651976/laengster-zug-der-welt-wo-faehrt-die-rekord-eisenbahn-.html"},
+{"cat": "Welt - Länder", "q": "Wie lang ist die Chinesische Mauer insgesamt (Stand Messung 2012)?", "tip1": "Heute sind ca. 8 % erhalten", "tip2": "Mauerteile der Ming-Dynastie: 8.550 km", "answer": "24.196 (Kilometer)", "ref": "https://de.wikipedia.org/wiki/Chinesische_Mauer"},
+{"cat": "Welt - Länder", "q": "Wie hoch war die bis 2023 höchste in Deutschland gemessene Temperatur?", "tip1": "25. Juli 2019 in NRW", "tip2": "Monopoly hat fast genauso viele Felder", "answer": "41,2 °C", "ref": "https://de.statista.com/themen/73/wetter/"},
+{"cat": "Welt - Länder", "q": "Ab welchem Alter brauchen Kinder in Deutschland keinen Kindersitz mehr?", "tip1": "Justin Bieber startete in dem Alter seine YouTube-Karriere", "tip2": "Man darf in dem Alter „Mission Impossible 8“ allein schauen", "answer": "12", "ref": "https://www.adac.de/rund-ums-fahrzeug/ausstattung-technik-zubehoer/kindersitze"},
+{"cat": "Welt - Länder", "q": "Wie viele Autobahnkilometer gibt es in Deutschland? (Stand 2023)", "tip1": "Ähnlich viele km fährt jeder Autofahrer im Jahr durchschnittlich", "tip2": "In Kalorien umgerechnet entspräche die Zahl dem Kalorienwert von ca. 24 Big Macs", "answer": "13.172 (Kilometer)", "ref": "https://de.wikipedia.org/wiki/Autobahn_(Deutschland)"},
+{"cat": "Welt - Länder", "q": "Wie viele Sprachen gibt es weltweit?", "tip1": "Die vorherige Primzahl lautet 6997", "tip2": "Die gesuchte Zahl ist die Nummer einer ISO-Norm, die allgemein verständliche Symbole und Sinnbilder für Geräte und Anlagen festlegt, zum Beispiel für Maschinen, Haushaltsgeräte und Fahrzeuge.", "answer": "7.000", "ref": "https://de.wikipedia.org/wiki/Liste_der_meistgesprochenen_Sprachen"},
+{"cat": "Welt - Länder", "q": "Wie hoch ist der Eiffelturm?", "tip1": "Das Restaurant liegt auf 115 m", "tip2": "Die höchste Aussichtsplattform liegt bei 276 m", "answer": "324,82 (Meter)", "ref": "https://de.wikipedia.org/wiki/Eiffelturm"},
+{"cat": "Welt - Länder", "q": "Wann fiel das letzte Mal Schnee in der Sahara? (Jahreszahl)", "tip1": "IBM stellt im gleichen Jahr den ersten kommerziellen Quantencomputer vor", "tip2": "Im gleichen Jahr treffen sich Donald Trump und Kim Jong Un zu Gesprächen in Singapur", "answer": "2018 (Jahr)", "ref": "https://de.euronews.com/2018/01/09/seltenes-naturschauspiel-40-cm-schnee-in-der-wuste-sahara"},
+{"cat": "Geschichte", "q": "Wie lange dauerte der 100-jährige Krieg? (in Jahren)", "tip1": "Er fand zwischen England und Frankreich statt", "tip2": "Die Quersumme der Antwort ergibt 8", "answer": "116 (Jahr)", "ref": "https://www.sofatutor.com/sachunterricht/videos/hundertjaehriger-krieg-es-war-einmal-der-mensch-folge-13"},
+{"cat": "Geo", "q": "Wie groß ist Russlands Anteil an der Weltlandfläche?", "tip1": "Russland hätte nur 15,88 Millionen Einwohner, würde Russland den Anteil an der Weltlandfläche auf die eigene Einwohnerzahl umlegen (Datenstand 2025)", "tip2": "Das zweite größte Land der Erde (nach Fläche), Kanada, belegt etwa 6,42% der Weltlandfläche", "answer": "11 (Prozent)", "ref": "https://de.statista.com/statistik/daten/studie/3058/umfrage/die-30-groessten-laender-der-welt-nach-flaeche/"},
+{"cat": "Geo", "q": "Wie hoch ist der höchste Berg der Erde in m (vom Meeresspiegel aus gesehen)?", "tip1": "Es handelt sich um den Mount Everest", "tip2": "K2 ist 8611 m hoch", "answer": "8.848 (Meter)", "ref": "https://de.statista.com/statistik/daten/studie/151253/umfrage/die-hoechsten-berge-der-erde/"},
+{"cat": "Geo", "q": "Wie tief ist der Baikalsee an seiner tiefsten Stelle?", "tip1": "Der Bodensee ist 251 m tief", "tip2": "Wäre die Zahl ein Jahr → Rembrandt malte „Die Nachtwache“", "answer": "1.642 (Meter)", "ref": "https://de.wikipedia.org/wiki/Baikalsee"},
+{"cat": "Geo", "q": "Wie viele Einwohner hat Hawaii? (Stand 2020)", "tip1": "1960 waren es ca. 600.000", "tip2": "München hat etwas mehr", "answer": "1.455.271", "ref": "https://de.wikipedia.org/wiki/Hawaii"},
+{"cat": "Geo", "q": "Wie viele Einwohner hatte Australien 2023?", "tip1": "Südkorea hat etwa doppelt so viele Einwohner", "tip2": "In Tokio leben etwas mehr als halb so viele Einwohner.", "answer": "26,45 (Millionen)", "ref": "https://de.statista.com/statistik/daten/studie/19291/umfrage/gesamtbevoelkerung-in-australien/"},
+{"cat": "Geo", "q": "Wie viele Sterne sind auf der brasilianischen Flagge zu sehen?", "tip1": "Die Sterne stehen für die Bundesstaaten und den Bundesdistrikt Brasiliens.", "tip2": "Auf der Flagge der USA sind mit 50 Sternen nicht ganz doppelt so viele.", "answer": "27", "ref": "https://www.bpb.de/lernen/angebote/grafstat/fussball-und-nationalbewusstsein/185203/m-02-10-die-flagge-brasiliens/"},
+{"cat": "Geo", "q": "Wie viele Zeitzonen gibt es in Russland?", "tip1": "Simon & Garfunkel wurden genauso oft für einen Grammy nominiert", "tip2": "Das Land mit den zweitmeisten Zeitzonen, Kanada, hat mit seinen sechs Zeitzonen ungefähr halb so viele wie die gesuchte Zahl", "answer": "11", "ref": "https://de.wikipedia.org/wiki/Zonenzeiten_in_Russland"},
+{"cat": "Geo", "q": "In wie viele Zeitzonen ist Kanada unterteilt?", "tip1": "Eine Basketballmannschaft hat weniger Spieler", "tip2": "Es gibt mehr Teile von „Fast and Furious“", "answer": "6", "ref": "https://canadaunique.com/kanada.php"},
+{"cat": "Sport", "q": "Wie oft kam es in der Bundesliga-Saison 2024/2025 zu einer direkten Roten Karte?", "tip1": "Es gab insgesamt 308 Spiele in der Saison", "tip2": "Es gab in gleicher Saison 28 Rot/Gelbe-Karten", "answer": "34 (mal)", "ref": "https://de.wikipedia.org/wiki/Fu%C3%9Fball-Bundesliga_2024/25"},
+{"cat": "Sport", "q": "Wie schwer darf ein Boxer in der Fliegengewichtsklasse höchstens sein?", "tip1": "Umgerechnet in Unze sind es 1798,97", "tip2": "Eine 1,34 m große 50-jährige Frau hätte damit BMI 28,4", "answer": "51 (Kilogramm)", "ref": "https://www.boxen1.com/gewichtsklassen-im-boxen/"},
+{"cat": "Sport", "q": "Was ist gerade die schnellste Zeit bei der Männerabfahrt auf der Streif?", "tip1": "Hobby-Skifahrer brauchen für die Anfahrt etwa 10 bis 15 Minuten.", "tip2": "Die gesamte Strecke ist etwa 3,3 Kilometer lang und es werden Höchstgeschwindigkeiten von bis zu etwa 140 km/h erreicht.", "answer": "111 (Sekunden)", "ref": "https://de.wikipedia.org/wiki/Streif"},
+{"cat": "Sport", "q": "Wie lange ist ein Tennisplatz?", "tip1": "Man könnte ungefähr 35 Tennisschläger hintereinanderlegen, um die gesamte Strecke zu messen.", "tip2": "Eine Bahn in einem Olympia-Schwimmbecken ist mehr als doppelt so lang.", "answer": "23,77 (Meter)", "ref": "https://www.tennisplanet.de/tennisberatung/abmessungen-tennisplatz"},
+{"cat": "Sport", "q": "Seit welchem Jahr gibt es Ballmädchen beim berühmten Wimbledon-Tennisturnier?", "tip1": "Balljungen kamen erstmals 1920 zum Einsatz.", "tip2": "Im gleichen Jahr wurden Shakira, Kanye West und Orlando Bloom geboren.", "answer": "1977 (Jahr)", "ref": "https://www.tennismagazin.de/news/die-ballkinder-von-wimbledon/"},
+{"cat": "Tiere", "q": "Wie viele km/h erreicht ein Wanderfalke im Sturzflug?", "tip1": "Schneller als jedes andere Tier der Erde", "tip2": "Deutlich schneller als ein Formel-1-Auto", "answer": "390 (km/h)", "ref": "https://de.wikipedia.org/wiki/Wanderfalke"},
+{"cat": "Tiere", "q": "Wie lang war der größte jemals gefangene Weiße Hai in Metern?", "tip1": "Der längste Weiße Hai wog ca. 2,4 Tonnen und wurde vor der Küste Australiens gesichtet.", "tip2": "Der längste gefangene Walhai, die größten Haitiere, war 12,6 m lang", "answer": "6,1 (Meter)", "ref": "https://de.wikipedia.org/wiki/Wei%C3%9Fer_Hai"},
+{"cat": "Tiere", "q": "Wie viele Zähne hat ein Hund?", "tip1": "Es sind mehr als beim Menschen", "tip2": "Ein echter Butterkeks von Leibniz hat mehr Zähne.", "answer": "42", "ref": "https://www.purina.de/artikel/hunde/gesundheit/zahnpflege/hundegebiss"},
+{"cat": "Tiere", "q": "Wie lang ist ungefähr der Penis eines Blauwals (in cm)?", "tip1": "Die Hoden wiegen bis zu 70 kg", "tip2": "Der Penis ist größer als Vitali Klitschko.", "answer": "333 (Zentimeter)", "ref": "https://www.futurismo.pt/de/blog/wie-sieht-der-penis-eines-wals-aus/"},
+{"cat": "Tiere", "q": "Wie schnell kann eine Stechmücke fliegen (in km/h)?", "tip1": "Die Stechmücke ist deutlich langsamer als eine Biene.", "tip2": "Ein Mensch kann ihr durch Gehen entkommen.", "answer": "2,5 (km/h)", "ref": "https://www.hygisan.de/schaedlinge/19-parasiten/49-stechmuecke-042.html"},
+{"cat": "Tiere", "q": "Wie schwer ist 1 Liter Kuhmilch in Gramm?", "tip1": "Die Dichte von Milch ist höher als die Dichte von Wasser.", "tip2": "1 Liter Essigsäure ist schwerer als 1 Liter Milch (1049 g).", "answer": "1.032 (Gramm)", "ref": "https://milchindustrie.de/milkipedia/umrechnungsfaktor/"},
+{"cat": "Tiere", "q": "Wie schnell kann ein Gepard in km/h laufen?", "tip1": "Die Höchstgeschwindigkeit liegt etwa auf Höhe der Maximalgeschwindigkeit des schnellsten Fischs der Welt, dem Fächerfisch.", "tip2": "Besonders beeindruckend ist ihre Beschleunigung, bei der sie in nur 3 Sekunden von 0 auf 100 km/h kommen.", "answer": "120 (km/h)", "ref": "https://de.wikipedia.org/wiki/Gepard"},
+{"cat": "Tiere", "q": "Wie weit ist der weiteste offiziell bestätigte Sprung eines Kängurus?", "tip1": "Es war weiter als der Weitsprung-Weltrekord der Männer.", "tip2": "Es war fast doppelt so weit wie der Weitsprung-Weltrekord der Frauen.", "answer": "13,5 (Meter)", "ref": "https://www.familie.de/artikel/wie-weit-springt-ein-kaenguru-kindgerecht-erklaert--jp8w66q3ff"},
+{"cat": "Mensch", "q": "Wie hoch ist der Wasseranteil des menschlichen Gehirns?", "tip1": "Etwa ein Kilogramm besteht aus Wasser", "tip2": "Bananen haben denselben Wasseranteil", "answer": "73 %", "ref": "https://de.wikipedia.org/wiki/Menschliches_Gehirn"},
+{"cat": "Mensch", "q": "Wie viel Milliliter Blut hat ein Mann pro Kilo Körpergewicht? (Durchschnitt)", "tip1": "Männer haben etwa 1 l mehr Blut als Frauen", "tip2": "Ein 80 Kilo schwerer Mensch hat ca. 6 Kilo Blut im Körper", "answer": "75 (Milliliter)", "ref": "https://www.medinstrukt.de/wie-viel-liter-blut-hat-ein-mensch/"},
+{"cat": "Mensch", "q": "Wie viele Neuronen hat das menschliche Gehirn in Milliarden?", "tip1": "Die Neuronen eines Gehirns werden über ca. 100 Billionen Synapsen miteinander verbunden.", "tip2": "Ein durchschnittliches Gehirn einer erwachsenen Ratte enthält schätzungsweise etwa 200 Millionen Nervenzellen.", "answer": "86 (Milliarden)", "ref": "https://www.helmholtz.de/newsroom/artikel/wie-viele-nervenzellen-hat-das-gehirn/"},
+{"cat": "Mensch", "q": "Wie viele Zähne hat ein Mensch im Laufe seines Lebens insgesamt (inkl. Milchzähne)?", "tip1": "Kinder haben weniger als Erwachsene.", "tip2": "Der Capital Tower in Singapur hat genauso viele Stockwerke.", "answer": "52", "ref": "https://www.kzbv.de/patienten/medizinische-infos/das-menschliche-gebiss/das-natuerliche-gebiss/"},
+{"cat": "TV - Bücher - Musik", "q": "Wie viel Millionen wurden insgesamt bei „Schlag den Raab“ gewonnen?", "tip1": "Weniger als das Jahresgehalt von Lewis Hamilton", "tip2": "Stefan Raab gewann 38 von 54 Duellen", "answer": "26.000.000 €", "ref": "https://de.statista.com/statistik/daten/studie/473996/umfrage/bilanz-der-spielshow-schlag-den-raab"},
+{"cat": "TV - Bücher - Musik", "q": "Wann erschien das erste Harry Potter Buch „Der Stein der Weisen“ (englische Ausgabe)?", "tip1": "Dortmund besiegt Juventus Turin im Champions-League-Finale mit 3:1.", "tip2": "In diesem Jahr feierte auch „Titanic“ von James Cameron Weltpremiere.", "answer": "1997 (Jahr)", "ref": "https://de.wikipedia.org/wiki/Harry_Potter_und_der_Stein_der_Weisen"},
+{"cat": "TV - Bücher - Musik", "q": "Wie viele Jahre lagen zwischen Nenas erstem und letztem Nummer-1-Hit?", "tip1": "Ihr erster Nummer-1-Hit war „99 Luftballons“.", "tip2": "Ihr letzter Nummer-1-Hit war „Liebe ist“", "answer": "22 (Jahr)", "ref": "https://de.wikipedia.org/wiki/Nena"},
+{"cat": "TV - Bücher - Musik", "q": "Wie oft war Rekordhalterin Meryl Streep schon für einen Schauspiel-Oscar nominiert? (Stand: Dez 2024)", "tip1": "Das „hohe F“ entspricht der Taste auf dem Klavier, die an der gesuchten Stelle von links zu finden ist", "tip2": "Standardgolfplätze haben gleich viele Löcher", "answer": "18", "ref": "https://de.wikipedia.org/wiki/Liste_von_Auszeichnungen_von_Meryl_Streep#Oscar"},
+{"cat": "TV - Bücher - Musik", "q": "In wie vielen offiziellen James-Bond-Filmen waren Roger Moore oder Sean Connery James Bond?", "tip1": "„Sag niemals nie“ von 1983 mit Sean Connery ist kein offizieller James-Bond-Film.", "tip2": "Pierce Brosnan und Daniel Craig waren in 8 Filmen zu sehen. Weniger als die gesuchte Zahl.", "answer": "13", "ref": "https://de.statista.com/statistik/daten/studie/1004424/umfrage/anzahl-der-filme-der-james-bond-darsteller/"},
+{"cat": "TV - Bücher - Musik", "q": "Wie lange dauerte der Untergang der Titanic? (in Minuten)", "tip1": "Der Film Titanic dauert 194 Minuten.", "tip2": "Für die gesuchte Zahl würden bei der maximalen Aufnahme im Darts 20 Punkte fehlen.", "answer": "160 (Minuten)", "ref": "https://blog.zeit.de/teilchen/2016/04/19/titanic-untergang-video-real-time/"},
+{"cat": "TV - Bücher - Musik", "q": "Wie viele Schwestern hat Barbie?", "tip1": "Maite Kelly hat mehr Schwestern.", "tip2": "Marge Simpson hat weniger Schwestern.", "answer": "3", "ref": "https://barbie.fandom.com/de/wiki/Barbie%60s_Verwandte,Bekannte,_und_Freunde"},
+{"cat": "TV - Bücher - Musik", "q": "Wie viele Milliarden US-Dollar spielte der Film Avatar (2009) weltweit ein?", "tip1": "Der Film Titanic spielte ca. 1,8 Mrd. US Dollar ein.", "tip2": "Der zweiterfolgreichste Film weltweit nach Einspielergebnis \"Avengers: Endgame\", spielte ca. 2,8 Milliarden US-Dollar ein.", "answer": "2,92 (Milliarden)", "ref": "https://de.wikipedia.org/wiki/Avatar_%E2%80%93_Aufbruch_nach_Pandora"},
+{"cat": "TV - Bücher - Musik", "q": "Wie viele Minuten dauern alle drei Hobbit-Filme zusammen in der Kinofassung?", "tip1": "Die gesamte Spieldauer der Herr der Ringe Trilogie ist etwas mehr als eine Stunde länger.", "tip2": "Die Höchstgeschwindigkeit (in km/h) des TGV ist höher als die gesuchte Minutenzahl.", "answer": "474 (Minuten)", "ref": "https://de.wikipedia.org/wiki/Der_Hobbit:_Eine_unerwartete_Reise"},
+{"cat": "TV - Bücher - Musik", "q": "Wie viele Kino-Zuschauer hatte der Film „Der Schuh des Manitu“?", "tip1": "Der Film hat die meisten Zuschauer, die ein deutscher Film je hatte.", "tip2": "Traumschiff Surprise auf Platz 2 hatte 9.165.932 Zuschauer.", "answer": "12 (Millionen)", "ref": "https://de.wikipedia.org/wiki/Der_Schuh_des_Manitu#:~:text=ultraschwuler%20Indianer%20ist%E2%80%9C.-,Kinoerfolg,und%20spielte%20gut%2065%20Mio"},
+{"cat": "Sonstiges", "q": "Wie viel Kilogramm Plastikmüll produziert ein Deutscher im Durchschnitt pro Jahr?", "tip1": "Pro Jahr verursacht jeder Deutsche ca. 220kg Verpackungsmüll", "tip2": "Der EU-Durchschnitt liegt bei ca. 26kg Plastikmüll pro Person", "answer": "39 (Kilogramm)", "ref": "https://de.wikipedia.org/wiki/Kunststoffabfall"},
+{"cat": "Sonstiges", "q": "Wie alt ist der dt. Durchschnittsmann bei seiner ersten Heirat? (Stand 2022)", "tip1": "Die Quote steigt jährlich leicht an", "tip2": "1991 lag das Alter bei 28,5 Jahren", "answer": "35 (Jahre)", "ref": "https://www.destatis.de/DE/Presse/Pressemitteilungen/2024/02/PD24_N007_126.htm"},
+{"cat": "Sonstiges", "q": "Wie viele Erdenjahre benötigt der Uranus, um die Sonne zu umrunden?", "tip1": "Der Jupiter benötigt etwas mehr als 11 Jahre", "tip2": "Uranus ist der zweitentfernteste Planet der Sonne", "answer": "84 (Jahre)", "ref": "https://www.ardalpha.de/wissen/weltall/astronomie/uranus-planeten-eisriesen-sonnensystem-100.html"},
+{"cat": "Sonstiges", "q": "Wie lange dauerte Neil Armstrongs erster Spaziergang auf dem Mond?", "tip1": "Länger als „Der Hobbit 3“", "tip2": "„Avatar“ ist 10 Minuten länger", "answer": "151 (Minuten)", "ref": "https://www.ndr.de/geschichte/chronologie/Mondlandung-Neil-Armstrong"},
+{"cat": "Sonstiges", "q": "Wie viele Buchstaben hat das Vaterunser?", "tip1": "Pal Dardai hat genauso viele Hertha-Bundesligaspiele", "tip2": "Der Tatort mit dieser Nummer lief 1994", "answer": "297", "ref": "https://de.wikipedia.org/wiki/Vaterunser"},
+{"cat": "Sonstiges", "q": "Wie viel US-Dollar zahlte Nike Anfang der 70er für das Design des Firmen-Logos „Swoosh“ an die Designerin?", "tip1": "Für den gezahlten Betrag könnte man sich heute nicht mal ein neues Paar „Nike AirForce 1“ kaufen.", "tip2": "Der Döner im Hotel Adlon in Berlin ist etwas teurer", "answer": "35 (US-Dollar)", "ref": "https://de.wikipedia.org/wiki/Nike_(Unternehmen)#:~:text=Die"},
+{"cat": "Sonstiges", "q": "Wie viele Stockwerke hat das „Empire State Building“ in New York?", "tip1": "Das alte World Trade Center hatte mit 110 mehr", "tip2": "Das neue One World Trade Center hat mit 94 weniger", "answer": "102", "ref": "https://de.wikipedia.org/wiki/Liste_der_h%C3%B6chsten_Geb%C3%A4ude_in_New_York"},
+{"cat": "Sonstiges", "q": "Wie viele Tage dauert ein Jahr auf der Venus?", "tip1": "Ein Venusjahr ist kürzer als ein Venustag von 243 Erdentagen. Misst man den Tag als Zeit von Sonnenaufgang zu Sonnenaufgang, beträgt er jedoch nur 117 Erdentage.", "tip2": "Da der Planet Venus die Sonne schneller umkreist als die Erde, sind es weniger Tage im Venusjahr.", "answer": "225 (Tage)", "ref": "https://de.wikipedia.org/wiki/Venus_(Planet)"},
+{"cat": "Sonstiges", "q": "Wie groß war der Rotordurchmesser des größten Hubschraubers der Welt?", "tip1": "Es handelt sich um einen russischen Hubschrauber", "tip2": "Der Hubschrauber war 40 Meter lang.", "answer": "32 (Meter)", "ref": "https://de.wikipedia.org/wiki/Mil_Mi-26#Technische_Daten"},
+{"cat": "Sonstiges", "q": "Wie viele Fenster hat der Buckingham Palace?", "tip1": "Das Weiße Haus verfügt über 147 Fenster", "tip2": "Der Buckingham Palace verfügt über 775 Räume", "answer": "760", "ref": "https://buckinghampalace-tickets.de/"},
+{"cat": "Sonstiges", "q": "Wie hoch war die höchste überlebte Geschwindigkeit bei einem Motorradunfall?", "tip1": "Ron Cook aus den USA verunglückte 1998 mit einer Kawasaki.", "tip2": "Er brach sich den rechten Arm, das Handgelenk und ein Bein.", "answer": "322 (km/h)", "ref": "https://www.youtube.com/watch?v=8rEF49wCYJc"},
+{"cat": "Sonstiges", "q": "Wie viele Kilometer ist der mittlere Monddurchmesser?", "tip1": "Die Erde hat einen Durchmesser von 12.742 Kilometern.", "tip2": "Der vom Mond ist mehr als 3x so klein.", "answer": "3.474,8 (Kilometer)", "ref": "https://de.wikipedia.org/wiki/Monddurchmesser#:~:text=Der%20Monddurchmesser%20als%20Durchmesser%20des,durchschnittlich%20rund%203474%2C8%20km"},
+{"cat": "Sonstiges", "q": "Nach wie vielen Jahren Ehe darf man die Perlenhochzeit feiern?", "tip1": "Diamantene Hochzeit ist mit 60 Jahren erreicht.", "tip2": "Die Silberhochzeit kommt knapp vor der Perlenhochzeit.", "answer": "30 (Jahr)", "ref": "https://www.oesterreich.gv.at/themen/familie_und_partnerschaft/partnerschaft-und-ehe/heirat/2/Seite.070300.html"},
+{"cat": "Sonstiges", "q": "Wie viele Passagiere kann das größte Kreuzfahrtschiff der Welt, die Icon of the Seas, maximal aufnehmen?", "tip1": "Die Icon of the Seas kann ca. 2,3mal so viele Passagiere aufnehmen wie die Titanic.", "tip2": "Inklusive Besatzung ist das Schiff für eine Kapazität von 8040 Personen zugelassen.", "answer": "5.690", "ref": "https://de.wikipedia.org/wiki/Icon_of_the_Seas"},
+{"cat": "Random", "q": "Das wievielte Bravo Hits Album ist erschienen? (Stand Oktober 2025)", "tip1": "Eine der langlebigsten Compilation-Reihen", "tip2": "1 Franken pro Ausgabe → reicht heute für ein gutes Dinner zu zweit", "answer": "131", "ref": "https://de.wikipedia.org/wiki/Bravo_Hits/Diskografie"},
+{"cat": "Random", "q": "In welchem Jahr eröffnete in Deutschland die erste Pizzeria?", "tip1": "Deutschlands erste Pizzeria befand sich in Würzburg und hatte hauptsächlich US-Soldaten zu Gast.", "tip2": "2 Jahre später wurde Deutschland zum ersten Mal Fußball-Weltmeister.", "answer": "1952 (Jahr)", "ref": "https://de.wikipedia.org/wiki/Sabbie_di_Capri#:~:text=Das"},
+{"cat": "Random", "q": "Wie viel Wasser geht pro Tag durch einen tropfenden Wasserhahn verloren? (bei 1 Tropfen/ Sekunde)", "tip1": "In Italien gilt die gesuchte Zahl als Unglückszahl", "tip2": "Harry Potter wird in der Welt von J.K. Rowling im gleichen Alter volljährig", "answer": "17 (Liter)", "ref": "https://www.noerdlingen.de/stadtwerke/tipps-zum-wassersparen"},
+{"cat": "Random", "q": "Wie viele Wörter spricht der Durchschnittsmensch pro Tag?", "tip1": "Pro Tag könnte man mit der Menge an Wörtern lesend fast dreiviertel des deutschen Grundgesetzes lesen", "tip2": "Ungefähr genauso häufig wie die Anzahl an Wörtern pro Tag, blinzeln wir pro Tag.", "answer": "16.000", "ref": "https://en.wikipedia.org/wiki/Speech"},
+{"cat": "Random", "q": "Wie viele Stück Würfelzucker sind in einem Liter Coca-Cola enthalten?", "tip1": "Ein Zuckerwürfel wiegt ca. 3 Gramm", "tip2": "Ein Turm aus der gleichen Anzahl Zuckerwürfel wäre 38,5 cm hoch", "answer": "35", "ref": "https://www.sueddeutsche.de/wirtschaft/coca-cola-nur-noch-31-wuerfel-zucker-1.3570035"},
+{"cat": "Random", "q": "Wann wurde der erste McDonald's-Drive-In überhaupt eingeführt?", "tip1": "Das erste McDonald's-Restaurant wurde 1940 eröffnet", "tip2": "Geboren im gesuchten Jahr sind David Beckham, Angelina Jolie oder 50 Cent", "answer": "1975 (Jahr)", "ref": "https://www.mcdonalds.com/de/de-de/ueber-uns/geschichte.html"},
+{"cat": "Random", "q": "Wie viel Zentimeter sind an der langen Seite eines Standard-Geodreiecks eingezeichnet?", "tip1": "Ein iPhone 16 ist etwas länger als die gesuchte Zahl", "tip2": "Wir suchen eine gerade Zahl", "answer": "14 (Zentimeter)", "ref": "https://de.wikipedia.org/wiki/Geodreieck"},
+{"cat": "Random", "q": "Wie viel Prozent der Deutschen befriedigen sich mindestens einmal pro Woche selbst?", "tip1": "12 Prozent der Männer befriedigen sich nie selbst", "tip2": "44% der Männer befriedigen sich jede Woche", "answer": "29 (Prozent)", "ref": "https://www.stern.de/familie/beziehung/selbstbefriedigung--so-oft-machen-es-sich-die-deutschen-selbst-6916186.html"},
+{"cat": "Random", "q": "Wie viele Piercings hat der meist gepiercte Mann der Welt laut Guinness-Buch der Rekorde? (Stand 2024)", "tip1": "Die neapolitanische Pizza wird traditionell bei gleichen Temperaturen gebacken", "tip2": "Als Einkommen läge die Anzahl an Piercings knapp über der Minijobgrenze", "answer": "561", "ref": "https://de.wikipedia.org/wiki/Rolf_Buchholz"},
+{"cat": "Random", "q": "Wie viele Liter Bier wurden in Deutschland pro Kopf 2023 getrunken?", "tip1": "Tschechien verzeichnet den höchsten Pro-Kopf-Konsum je Jahr, 181,7 Liter", "tip2": "In Dezibel gemessen ist ein Standmixer genauso laut wie die gesuchte Zahl", "answer": "88", "ref": "https://de.statista.com/statistik/daten/studie/4628/umfrage/entwicklung-des-bierverbrauchs-pro-kopf-in-deutschland-seit-2000/"},
+{"cat": "Random", "q": "Wie viele Hotdogs konnte der Weltrekordhalter in 10 Minuten essen?", "tip1": "Im Schnitt aß er ca. alle 7 Sekunden einen neuen Hotdog", "tip2": "Der zweitplatzierte aß „nur“ 66 Hotdogs in den zehn Minuten", "answer": "83", "ref": "https://www.faz.net/aktuell/gesellschaft/smalltalk/rekord-fuer-joey-chestnut-83-hotdogs-in-zehn-minuten-19959932.html"},
+{"cat": "Random", "q": "Was ist der Weltrekord der meisten gleichzeitig getragenen T-Shirts?", "tip1": "Der Rekordhalter könnte nicht jeden Tag im Jahr ein anderes Shirt tragen.", "tip2": "Aber jeden 2. Tag.", "answer": "260", "ref": "https://www.freenet.de/lifestyle/reisen/die-verrucktesten-weltrekorde-40460430.html"},
+{"cat": "Random", "q": "Wie viel Zentimeter misst der Penis des Mexikaners Roberto Esquivel Cabrera, des Mannes mit dem wohl längsten Dödel der Welt?", "tip1": "Er ist rund 1 Kilogramm schwer.", "tip2": "Über alle Länder hinweg ist die Durchschnittslänge des männlichen erigierten Genitals rund 13,59 cm. Das entspricht 28% von der gesuchten Länge.", "answer": "48 (Zentimeter)", "ref": "https://www.bild.de/news/ausland/penis/laengster-penis-der-welt-42374614.bild.html"},
+{"cat": "Random", "q": "Wie hoch ist der höchste Punkt eines A380-Flugzeugs?", "tip1": "Ist höher als der Dreisprung- und der Weitsprungweltrekord der Frauen zusammen addiert weit ist.", "tip2": "Ist weniger als der Dreisprung- und Stabhochsprungweltrekord der Männer addiert.", "answer": "24,1 (Meter)", "ref": "https://www.urlaubsguru.de/reisemagazin/airbus-a380/"},
+{"cat": "Random", "q": "Zu wie viel Prozent besteht eine Gurke aus Wasser?", "tip1": "Der Wasseranteil einer Gurke ist höher als der einer Wassermelone.", "tip2": "Wasser besteht zu 100% aus Wasser und liegt damit nur leicht über der Gurke.", "answer": "97 (Prozent)", "ref": "https://www.apotheken-umschau.de/gesund-bleiben/ernaehrung/gurke-viel-wasser-wenig-kalorien-712851.html"},
+{"cat": "Random", "q": "Wie hoch betrug die Staatsverschuldung in den USA im Dezember 2024? (in US-Dollar)", "tip1": "Auf jeden Einwohner der USA kommen über 100.000 US-Dollar Schulden.", "tip2": "Die Zahl entspricht etwa \"3 Dutzend Billionen US-Dollar\".", "answer": "36.220.000.000.000 (US-Dollar)", "ref": "https://de.statista.com/statistik/daten/studie/187893/umfrage/staatsverschuldung-der-usa-monatswerte/#:~:text=Im%20Dezember%202024%20ist%20die,Dezember%202014%20bis%20Dezember%202024"},
+{"cat": "Random", "q": "Wie lang ist eine Wii-Fernbedienung?", "tip1": "Mit dem Wii MotionPlus Adapter, den man unten an die Fernbedienung anstecken konnte, war die Wii in der Lage noch komplexere Bewegungen zu erkennen. Der MotionPlus Adapter ist ca. 4 cm lang.", "tip2": "Eine Wii-Fernbedienung ist in etwa so lang wie ein Apple iPhone 17.", "answer": "14,8 (Zentimeter)", "ref": "https://www.amazon.de/Nintendo-Wii-Remote-Plus-wei%C3%9F/dp/B0045FGET2?th=1"},
+{"cat": "Random", "q": "Der Ort mit dem längsten Ortsnamen in Europa hat wie viele Buchstaben?", "tip1": "Der Ortsname taucht auch als Codewort in Roger Vadims Comicverfilmung Barbarella auf.", "tip2": "Bei der Anzahl der Buchstaben ist zu berücksichtigen, dass im Walisischen die Buchstabenfolgen ff, dd, ll, ch, th, ph und rh jeweils als ein Buchstabe gelten.", "answer": "58", "ref": "https://de.wikipedia.org/wiki/Llanfairpwllgwyngyll#:~:text=Der%20urspr%C3%BCngliche%20Name%20war%20lediglich,zum%20bekanntesten%20Dorf%20in%20Wales"},
+{"cat": "Random", "q": "Wie viel Grad Celsius beträgt der absolute Nullpunkt, die tiefste theoretisch mögliche Temperatur?", "tip1": "In Fahrenheit entspricht dieser Temperaturtiefpunkt: -459,67 °F.", "tip2": "Ein hochwertiger Haushalts-Backofen kann gerade so die gewünschte (als positive) Temperatur erreichen.", "answer": "-273,15 (Grad Celsius)", "ref": "https://de.wikipedia.org/wiki/Absoluter_Nullpunkt"},
+{"cat": "Random", "q": "Wie viel Grad Celsius beträgt die höchste jemals gemessene Temperatur auf der Erde?", "tip1": "Sie wurde im Death Valley in den USA gemessen. Dort steigt die Temperatur im Sommer gerne mal über 50 Grad Celsius.", "tip2": "Die höchste offiziell anerkannte Lufttemperatur in Afrika beträgt 55,0 Grad Celsius, gemessen am 7. Juli 1931 in Kebili, Tunesien.", "answer": "56,7 (Grad Celsius)", "ref": "https://de.wikipedia.org/wiki/Temperaturextrema"},
+{"cat": "Random", "q": "Wie viele rote Streifen hat die US-amerikanische Flagge?", "tip1": "Die Gesamtzahl an Streifen liegt unter der Anzahl an Sternen auf der US-Flagge.", "tip2": "Die Flagge hat sechs weiße Streifen.", "answer": "7 (Streifen)", "ref": "https://de.wikipedia.org/wiki/Flagge_der_Vereinigten_Staaten"},
+{"cat": "Random", "q": "Wie viele Gäste besuchten 2024 das Disneyland Magic Kingdom in Florida (USA)?", "tip1": "Der Freizeitpark zählte 2024 die meisten Besucher der Welt.", "tip2": "Mit allen Leistungen erwirtschaftete das Disneyland Magic Kingdom 4,4 Milliarden Euro Jahresumsatz.", "answer": "17,8 (Millionen)", "ref": "https://de.wikipedia.org/wiki/Magic_Kingdom?wprov=sfti1#"},
+{"cat": "Random", "q": "Um wie viele Mikrosekunden wurde die generelle Tageszeit auf der Erde verkürzt durch das Erdbeben von 2011 in Japan?", "tip1": "Es waren weniger als 10.", "tip2": "Es waren mehr als 1.", "answer": "1,8 (Mikrosekunden)", "ref": "https://de.wikipedia.org/wiki/T%C5%8Dhoku-Erdbeben_2011#:~:text=Zudem%20verringerte%20sich%20durch%20die,sich%20um%201%2C8%20Mikrosekunden"},
+{"cat": "Random", "q": "Wie viel Prozent unserer DNA teilen wir mit Schimpansen?", "tip1": "Schimpansen sind unsere nächsten lebenden Verwandten.", "tip2": "Das Erbgut von Schwein und Mensch ist nur zu 95 Prozent identisch.", "answer": "98,7 (Prozent)", "ref": "https://de.wikipedia.org/wiki/Schimpansen"},
+{"cat": "Random", "q": "Wie hoch ist ein Basketballkorb?", "tip1": "Stellt sich Bernhard Hoecker auf Prince, sind diese insgesamt 12 Zentimeter größer.", "tip2": "Dirk Nowitzki ist 2,13 Meter groß. Ein Basketballkorb ist mehr als 1,4 mal so hoch.", "answer": "3,05 (Meter)", "ref": "https://www.sportbedarf-mennigen.de/info/basketballkorb-hoehe.html"},
+{"cat": "Random", "q": "Wie hoch ist der durchschnittliche Salzanteil von Meerwasser?", "tip1": "Coca Cola hat einen höheren Zuckergehalt als den Salzgehalt, nach dem gesucht wurde.", "tip2": "Der Alkoholgehalt in einem Pils ist höher als der gesuchte Salzgehalt.", "answer": "3,5 (Prozent)", "ref": "https://de.wikipedia.org/wiki/Salzwasser"},
+{"cat": "Random", "q": "Was kostet der Bau des größten Kreuzfahrtschiffs der Welt, der „Icon of the Seas“?", "tip1": "Der Bau kostete mehr Euro, als Indien im Jahr 2025 Einwohner hat.", "tip2": "Der Bau des weltweit größten Schiffes (gemessen an der Länge), der riesigen schwimmenden Flüssigerdgasanlage Prelude FLNG von Shell, kostete rund 12 Milliarden US-Dollar.", "answer": "1,86 (Milliarden Euro)", "ref": "https://de.wikipedia.org/wiki/Icon_of_the_Seas"},
+{"cat": "Random", "q": "Wie lange ist eine Bowlingbahn in Metern?", "tip1": "Ein Gelenkbus ist fast lang genug, um darin zu bowlen.", "tip2": "In der kürzesten Straße Berlins (Eiergasse, 16 m) könnte man nicht normkonform bowlen.", "answer": "19,2 (Meter)", "ref": "https://www.bowlinglexikon.de/wiki/index.php/Bahn"},
+{"cat": "Random", "q": "Wie viele Oscars hat Walt Disney in seinem Leben gewonnen?", "tip1": "Er war insgesamt 59 mal für einen Oscar nominiert.", "tip2": "Auf sein erreichtes Lebensalter gerechnet bekam er ca. alle drei Jahre einen Oscar.", "answer": "22", "ref": "https://de.wikipedia.org/wiki/Walt_Disney"},
+{"cat": "Random", "q": "Wie viele Wörter enthält die Bibel?", "tip1": "Die Bibel enthält 66 Bücher, 1189 Kapitel und 4.410.133 Zeichen.", "tip2": "Faust I (30.897) und Faust II (45.045) enthalten zusammen etwa 10 % der Anzahl der Bibel-Wörter.", "answer": "773.746", "ref": "https://www.die-bibel.ch/bibeln-fuer-alle/bibelwissen/die-bibel-in-zahlen-und-fakten/#:~:text=Auf%20diesem%20Dia%20stehen%20in,kann%20sie%20lesbar%20gemacht%20werden"},
+{"cat": "Random", "q": "Wie viele Studioalben haben die Beatles veröffentlicht?", "tip1": "Die Wurzel aus 275 ist größer.", "tip2": "Die menschliche Brustwirbelsäule hat einen Wirbel weniger.", "answer": "13", "ref": "https://www.musicflx.de/beatles-alben/"},
+{"cat": "Random", "q": "Wie alt wurde Albert Einstein?", "tip1": "Er starb am 18. April 1955.", "tip2": "Im Geburtsjahr bringt Edison die Glühbirne zum ersten Mal dauerhaft zum Leuchten.", "answer": "76 (Jahr)", "ref": "https://de.wikipedia.org/wiki/Albert_Einstein#:~:text=Einstein%20starb%20am%2018.,eines%20Aortenaneurysmas%20verursacht%20worden%20waren"},
+{"cat": "Random", "q": "Wie hoch ist der höchste freifallende Wasserfall der Erde?", "tip1": "Es handelt sich um den Salto Ángel in Venezuela.", "tip2": "In Deutschland ist der Röthbachfall mit 470 Metern Rekordhalter.", "answer": "979 (Meter)", "ref": "https://de.wikipedia.org/wiki/Liste_der_h%C3%B6chsten_Wasserf%C3%A4lle"},
+{"cat": "Random", "q": "Wie hoch ist die höchste Zahl auf einem Roulette-Rad?", "tip1": "Ein Roulettefeld kann – die Null/Doppel-Null ausgenommen – in drei gleich große Teile gegliedert werden.", "tip2": "Ein Kartendeck für Skat enthält weniger Spielkarten als die höchste Roulette-Zahl hoch ist.", "answer": "36", "ref": "https://de.wikipedia.org/wiki/Roulette"},
+{"cat": "Random", "q": "Wie lang ist die längste Brücke der Welt?", "tip1": "Die längste Brücke in Europa ist 17.185 Meter lang und liegt in Portugal.", "tip2": "Die 4 längsten Brücken liegen alle in China. Platz 4 ist 65 Kilometer lang.", "answer": "164,8 (Kilometer)", "ref": "https://www.cargo-partner.com/de/trendletter/issue-35/grosse-bruecke-danyang-kunshan#:~:text=Unfassbare%20164%2C8%20Kilometer%20lang%3A%20Die%20gro%C3%9Fe%20Br%C3%BCcke%20Danyang%2DKunshan&text=China%20ist%20seit%20geraumer%20Zeit,Mitte%20geht%2C%20verwundert%20dabei%20nicht"},
+{"cat": "Random", "q": "Um wie viel Meter würde der Meeresspiegel ansteigen, wenn das gesamte Eis der Antarktis schmelzen würde?", "tip1": "Die \"Diamanten-Hochzeit\" feiert man wenige Jahre später.", "tip2": "In einem gleichseitigen Dreieck haben die drei Winkel eine Größe nahe zur gesuchten Zahl.", "answer": "58 (Meter)", "ref": "https://sealevel-nasa-gov.translate.goog/news/266/how-ice-shelf-loss-drives-sea-level-rise/?_x_tr_sl=en&_x_tr_tl=de&_x_tr_hl=de&_x_tr_pto=rq#:~:text=The%20question%3A%20What%20are%20ice,meters%20if%20it%20all%20melted"},
+{"cat": "Random", "q": "Wie viele Prozent der Deutschen nutzen ihr Smartphone regelmäßig auf der Toilette?", "tip1": "Männer nehmen ihr Smartphone öfter mit auf Toilette als Frauen.", "tip2": "Die Mehrheit nutzt Handys auf Toilette.", "answer": "54 (Prozent)", "ref": "https://www.mdr.de/wissen/medizin-gesundheit/handy-auf-toilette-steigert-risiko-fuer-haemorrhoiden-100.html"},
+{"cat": "Random", "q": "Wie viele Berge auf der Erde sind über 8000 m hoch?", "tip1": "Das Wort \"Änderungsgenehmigungsentwurf\" enthält doppelt so viele Buchstaben.", "tip2": "In Deutschland ist man im gleichen Alter religionsmündig und kann selbst über seine Religionszugehörigkeit entscheiden.", "answer": "14", "ref": "https://de.statista.com/statistik/daten/studie/151253/umfrage/die-hoechsten-berge-der-erde/#:~:text=Es%20gibt%20auf%20der%20Erde,%2C%20China%2C%20Pakistan%20und%20Indien"},
+{"cat": "Random", "q": "Wie viele Gerüche kann die menschliche Nase unterscheiden, in Milliarden?", "tip1": "Die Nase hat ungefähr 400 verschiedene Arten von Rezeptoren.", "tip2": "Es sind mehr als es Planeten in der Milchstraße gibt.", "answer": "1.000 (Milliarden)", "ref": "https://www.zeit.de/wissen/2014-03/nase-geruch-studie"},
+{"cat": "Random", "q": "Wie viele Jahre würde es dauern, die Distanz zwischen der Erde und der Sonne zu Fuß zurückzulegen?", "tip1": "Umgerechnet in Stunden wären das 30.003.000.", "tip2": "Umgerechnet in Tagen wären das: 1.250.125.", "answer": "3.425 (Jahr)", "ref": "https://www.stuttgarter-nachrichten.de/inhalt.unser-sonnensystem-wie-weit-ist-die-sonne-von-der-erde-entfernt-mhsd.151c7bfa-c068-4572-9e17-25b821171d14.html"},
+{"cat": "Random", "q": "In welchem Jahr hob der Inder Baba Amar Bharati seinen Arm und hat ihn seitdem nicht mehr gesenkt?", "tip1": "Der Arm wird sich nie wieder nach unten biegen lassen.", "tip2": "Im gesuchten Jahr beschlossen die OPEC-Staaten den Ölpreis um 70 % anzuheben und verursachten damit die erste Ölkrise in Europa.", "answer": "1973 (Jahr)", "ref": "https://world.kbs.co.kr/service/contents_view.htm?lang=g&board_seq=415194#:~:text=Amar%20Bharati%20war%20fr%C3%BCher%20ein,dem%20hinduistischen%20Gott%20zu%20opfern"},
+{"cat": "Random", "q": "Welche Höchstgeschwindigkeit erreicht die schnellste Achterbahn der Welt? (in km/h)", "tip1": "In Deutschland müsste diese Höchstgeschwindigkeit auf Reifen mit dem Buchstaben \"V\" gekennzeichnet werden. \"V\" steht für \"Very high speed\".", "tip2": "Der neue ICE 4 der Deutschen Bahn erreicht in voller Fahrt eine ca. 25 km/h höhere Höchstgeschwindigkeit.", "answer": "240 (km/h)", "ref": "https://de.wikipedia.org/wiki/Liste_der_schnellsten_Achterbahnen_der_Welt"},
+{"cat": "Random", "q": "Wie viele Stufen hat die spanische Treppe in Rom?", "tip1": "Der Höhenunterschied liegt bei 23 m.", "tip2": "Eine Stufenhöhe ist durchschnittlich 16 cm hoch.", "answer": "138", "ref": "https://de.wikipedia.org/wiki/Spanische_Treppe#:~:text=Die%20Spanische%20Treppe%20heute,-Die%20Spanische%20Treppe&text=Sie%20gilt%20als%20beliebter%20Treffpunkt,Treppe%20hat%20insgesamt%20136%20Stufen"},
+{"cat": "Random", "q": "Wie viele Euro kostet eine 0,375-Liter-Flasche des exklusivsten Biers der Welt?", "tip1": "Die Eurosumme entspricht in etwa 35.600 japanische Yen.", "tip2": "Die Eurosumme entspricht in etwa 295 US-Dollar.", "answer": "270 (Euro)", "ref": "https://www.manager-magazin.de/lifestyle/genuss/a-834989.html"},
+{"cat": "Random", "q": "Wie viele Jahre sind 1 Milliarde Sekunden?", "tip1": "Die Zahl entspricht der internationalen Telefonvorwahl für die Niederlande.", "tip2": "In Grad Celsius wird die Temperatur oft als angenehme Badetemperatur für Pools empfohlen.", "answer": "31,7 (Jahre)", "ref": "https://praxistipps.chip.de/wie-viel-ist-eine-milliarde-einfach-anschaulich-erklaert_153863#:~:text=Milliarde%20Sekunden%20hingegen%2031%2C7%20Jahre"},
+{"cat": "Random", "q": "Wie viele Kilometer lang ist die Donau?", "tip1": "Mit knapp 42 % Länge des Nils ist sie weltweit auf Rang 26 der längsten Flüsse der Erde.", "tip2": "Die Wolga ist mit 3530 km der längste Fluss Europas.", "answer": "2.857 (Kilometer)", "ref": "https://www.boatbiketours.de/blog/donau-rad-und-schiff-highlights/#:~:text=Die%20Donau%20ist%20der%20l%C3%A4ngste%20Fluss%20in%20der%20EU&text=Sie%20bringt%20es%20auf%20satte,einer%20L%C3%A4nge%20von%203530%20km"}
+];
+
+const STORE_KEY = 'duell-um-die-geld-v1';
+const STEPS = [
+  { todo: 'Alle schreiben ihre Schätzung verdeckt auf, dann wird gesetzt.', next: 'Tipp 1 aufdecken' },
+  { todo: 'Nächste Setzrunde.', next: 'Tipp 2 aufdecken' },
+  { todo: 'Letzte Setzrunde.', next: 'Lösung aufdecken' },
+  { todo: 'Schätzungen aufdecken: Wer am nächsten dran ist, gewinnt den Pott.', next: 'Nächste Frage' },
+];
+
+// ---------- State ----------
+// used: indices of questions already shown (kept across game nights on this device);
+// round: number of the current question in this game; current: {qi, step} while a question is on screen.
+function freshState() { return { used: [], round: 1, current: null }; }
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (s && Array.isArray(s.used)) {
+      const current = s.current && QUESTIONS[s.current.qi] ? s.current : null;
+      return { used: s.used, round: s.round || 1, current };
+    }
+  } catch (e) {}
+  return freshState();
+}
+let state = load();
+let view = state.current ? 'round' : 'start';
+function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} }
+
+const remaining = () => QUESTIONS.length - new Set(state.used).size;
+function drawQuestion() {
+  const used = new Set(state.used);
+  const pool = QUESTIONS.map((_, i) => i).filter(i => !used.has(i));
+  if (!pool.length) return null;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+// ---------- Actions ----------
+function showNewQuestion() {
+  const qi = drawQuestion();
+  state.current = qi === null ? null : { qi, step: 0 };
+  view = qi === null ? 'empty' : 'round';
+}
+// Once a question has been on screen it counts as played, so it never comes back.
+function retireCurrent() {
+  if (state.current) state.used.push(state.current.qi);
+  state.current = null;
+}
+function nextStep() {
+  if (state.current.step < STEPS.length - 1) { state.current.step++; return; }
+  retireCurrent();
+  state.round++;
+  showNewQuestion();
+}
+
+// ---------- Rendering ----------
+const app = document.getElementById('app');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const host = url => { try { return new URL(url).hostname.replace(/^www\d?\./, ''); } catch (e) { return 'Quelle'; } };
+
+function render() {
+  save();
+  app.innerHTML = VIEWS[view]();
+  const focus = app.querySelector('[autofocus]');
+  if (focus) focus.focus();
+  window.scrollTo(0, 0);
+}
+
+const VIEWS = {
+  start() {
+    return `
+      <h1>Duell um die Geld</h1>
+      <p class="muted">Legt das Handy in die Mitte. Die App deckt Frage, Tipp 1, Tipp 2 und Lösung nacheinander auf. Alle spielen jede Runde mit, niemand muss moderieren.</p>
+      <div class="spacer"></div>
+      <p class="muted small">Noch ${remaining()} von ${QUESTIONS.length} Fragen übrig.</p>
+      <button class="primary" data-act="start" autofocus>${state.round > 1 ? 'Weiterspielen' : 'Los geht’s'}</button>
+      <button class="link" data-act="menu">Menü</button>`;
+  },
+
+  round() {
+    const { qi, step } = state.current;
+    const q = QUESTIONS[qi];
+    const s = STEPS[step];
+    const tip = (n, text) => step >= n
+      ? `<div class="card revealed"><h2>Tipp ${n}</h2><p>${esc(text)}</p></div>`
+      : `<div class="card hidden-card">Tipp ${n} ist noch verdeckt</div>`;
+    return `
+      <div class="row" style="justify-content:space-between">
+        <span class="badge">Frage ${state.round}</span>
+        <span class="badge">${esc(q.cat || 'Quiz')}</span>
+      </div>
+      <div class="progress" aria-label="Schritt ${step + 1} von ${STEPS.length}">
+        ${STEPS.map((_, i) => `<span class="${i <= step ? 'on' : ''}"></span>`).join('')}
+      </div>
+      <div class="card"><h2>Frage</h2><p class="question">${esc(q.q)}</p></div>
+      ${tip(1, q.tip1)}
+      ${tip(2, q.tip2)}
+      ${step >= 3
+        ? `<div class="card revealed"><h2>Lösung</h2><p class="answer${q.answer.length > 14 ? ' long' : ''}">${esc(q.answer)}</p>
+             ${q.ref ? `<p class="small" style="margin-top:8px">Quelle: <a href="${esc(q.ref)}" target="_blank" rel="noopener noreferrer">${esc(host(q.ref))}</a></p>` : ''}</div>`
+        : `<div class="card hidden-card">Lösung ist noch verdeckt</div>`}
+      <p class="instruction">${esc(s.todo)}</p>
+      <div class="spacer"></div>
+      <button class="primary" data-act="next">${esc(s.next)}</button>
+      <div class="row">
+        ${step === 0 ? `<button class="link" data-act="swap">Andere Frage</button>` : ''}
+        <button class="link" data-act="menu">Menü</button>
+      </div>`;
+  },
+
+  menu() {
+    return `
+      <h1>Menü</h1>
+      <p class="muted">Frage ${state.round} · ${remaining()} von ${QUESTIONS.length} Fragen übrig</p>
+      <div class="stack">
+        <button class="ghost" data-act="back">Zurück zum Spiel</button>
+        <button class="ghost" data-act="newGame">Neues Spiel (gespielte Fragen bleiben weg)</button>
+        <button class="ghost danger" data-act="resetQuestions">Alle Fragen wieder freigeben</button>
+      </div>
+      <p class="muted small">Gespielte Fragen werden auf diesem Gerät gemerkt, damit beim nächsten Spieleabend nichts doppelt kommt.</p>`;
+  },
+
+  empty() {
+    return `
+      <h1>Alle Fragen gespielt</h1>
+      <p class="muted">Alle ${QUESTIONS.length} Fragen sind durch. Ihr könnt sie wieder freigeben, aber manche kennt ihr dann schon.</p>
+      <div class="spacer"></div>
+      <button class="primary" data-act="resetQuestions">Alle Fragen wieder freigeben</button>
+      <button class="link" data-act="back">Zurück</button>`;
+  },
+};
+
+// ---------- Events ----------
+const ACTIONS = {
+  start: showNewQuestion,
+  next: nextStep,
+  swap() { retireCurrent(); showNewQuestion(); },
+  menu() { view = 'menu'; },
+  back() { view = state.current ? 'round' : 'start'; },
+  newGame() {
+    if (!confirm('Neues Spiel starten? Bereits gespielte Fragen bleiben weg.')) return;
+    retireCurrent();
+    state.round = 1;
+    view = 'start';
+  },
+  resetQuestions() {
+    if (!confirm('Alle Fragen wieder freigeben? Dann können schon gespielte Fragen erneut drankommen.')) return;
+    state.used = state.current ? [state.current.qi] : [];
+    view = state.current ? 'round' : 'start';
+  },
+};
+
+app.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  ACTIONS[el.dataset.act]();
+  render();
+  keepAwake();
+});
+
+// Keep the screen on while everyone is watching it.
+let wakeLock = null;
+async function keepAwake() {
+  try { if (!wakeLock && 'wakeLock' in navigator) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.onrelease = () => { wakeLock = null; }; } } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+
+render();
+</script>
+</body>
+</html>
