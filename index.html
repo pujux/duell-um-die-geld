@@ -39,6 +39,7 @@
   button:focus-visible, a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
   .primary { background: var(--gold); color: var(--gold-ink); font-size: 18px; }
   .primary:active { filter: brightness(.92); }
+  .primary:disabled { opacity: .6; cursor: default; }
   .ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
   .link { background: none; color: var(--muted); padding: 10px; font-weight: 500; text-decoration: underline; }
   .danger { color: var(--danger); }
@@ -52,6 +53,7 @@
 <main id="app" aria-live="polite"></main>
 
 <script>
+// Order matters: played questions are stored and shared by index, so add new questions at the end.
 const QUESTIONS = [
 {"cat": "Tech", "q": "In welchem Jahr erschien GTA V?", "tip1": "Fans warten mittlerweile mehr als 10 Jahre auf GTA VI", "tip2": "In dem Jahr, in dem „Breaking Bad“ endete und der Papstwechsel von Benedikt XVI. zu Franziskus Schlagzeilen machte, kam auch GTA V heraus.", "answer": "2013 (Jahr)", "ref": "https://t3n.de/news/gta-5-10-jahre-alt-gta6-gruende-wartezeit-1380622/"},
 {"cat": "Tech", "q": "Wann kam das ikonische Nokia 3210 auf den Markt?", "tip1": "Nina Chuba ist ein Jahr älter als das Handy", "tip2": "Man hat dieses Handy noch mit D-Mark bezahlt", "answer": "1999 (Jahr)", "ref": "https://de.wikipedia.org/wiki/Nokia_3210"},
@@ -178,14 +180,16 @@ const STEPS = [
 
 // ---------- State ----------
 // used: indices of questions already shown (kept across game nights on this device);
-// round: number of the current question in this game; current: {qi, step} while a question is on screen.
-function freshState() { return { used: [], round: 1, current: null }; }
+// round: number of the current question in this game; current: {qi, step} while a question is on screen;
+// last: index of the most recently solved question, so its answer can be shown again.
+function freshState() { return { used: [], round: 1, current: null, last: null }; }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE_KEY));
     if (s && Array.isArray(s.used)) {
       const current = s.current && QUESTIONS[s.current.qi] ? s.current : null;
-      return { used: s.used, round: s.round || 1, current };
+      const last = QUESTIONS[s.last] ? s.last : null;
+      return { used: s.used, round: s.round || 1, current, last };
     }
   } catch (e) {}
   return freshState();
@@ -193,6 +197,38 @@ function load() {
 let state = load();
 let view = state.current ? 'round' : 'start';
 function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} }
+
+// ---------- Progress transfer ----------
+// Played questions travel in a link as a bitmask (bit i = question i), base64url-encoded: …/#gespielt=<code>
+function encodeUsed(used) {
+  const bytes = new Uint8Array(Math.ceil(QUESTIONS.length / 8));
+  for (const i of used) if (QUESTIONS[i]) bytes[i >> 3] |= 1 << (i & 7);
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function decodeUsed(code) {
+  try {
+    const bin = atob(code.replace(/-/g, '+').replace(/_/g, '/'));
+    const out = [];
+    for (let i = 0; i < Math.min(bin.length * 8, QUESTIONS.length); i++) {
+      if (bin.charCodeAt(i >> 3) & (1 << (i & 7))) out.push(i);
+    }
+    return out;
+  } catch (e) { return null; }
+}
+const transferLink = () => location.href.split('#')[0] + '#gespielt=' + encodeUsed(state.used);
+const clearLinkHash = () => history.replaceState(null, '', location.pathname + location.search);
+
+let pendingImport = null;   // played questions from an opened transfer link, until accepted or declined
+function readImportLink() {
+  const m = location.hash.match(/^#gespielt=([A-Za-z0-9_-]*)$/);
+  if (!m) return false;
+  pendingImport = decodeUsed(m[1]);
+  if (!pendingImport) { clearLinkHash(); return false; }
+  view = 'import';
+  return true;
+}
+readImportLink();
+let shareNotice = '';
 
 const remaining = () => QUESTIONS.length - new Set(state.used).size;
 function drawQuestion() {
@@ -215,6 +251,7 @@ function retireCurrent() {
 }
 function nextStep() {
   if (state.current.step < STEPS.length - 1) { state.current.step++; return; }
+  state.last = state.current.qi;
   retireCurrent();
   state.round++;
   showNewQuestion();
@@ -225,12 +262,33 @@ const app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const host = url => { try { return new URL(url).hostname.replace(/^www\d?\./, ''); } catch (e) { return 'Quelle'; } };
 
+// A freshly shown "next" button ignores taps for a moment, so an accidental double tap
+// cannot skip a tip or jump past the answer. (Disabled buttons fire no click events.)
+const TAP_LOCK_MS = 700;
+
 function render() {
   save();
   app.innerHTML = VIEWS[view]();
   const focus = app.querySelector('[autofocus]');
   if (focus) focus.focus();
+  const next = app.querySelector('[data-act=next]');
+  if (next) { next.disabled = true; setTimeout(() => { next.disabled = false; }, TAP_LOCK_MS); }
   window.scrollTo(0, 0);
+}
+
+// Question, both tips and the answer; whatever lies beyond `step` stays covered.
+function questionCards(q, step) {
+  const tip = (n, text) => step >= n
+    ? `<div class="card revealed"><h2>Tipp ${n}</h2><p>${esc(text)}</p></div>`
+    : `<div class="card hidden-card">Tipp ${n} ist noch verdeckt</div>`;
+  return `
+    <div class="card"><h2>Frage</h2><p class="question">${esc(q.q)}</p></div>
+    ${tip(1, q.tip1)}
+    ${tip(2, q.tip2)}
+    ${step >= 3
+      ? `<div class="card revealed"><h2>Lösung</h2><p class="answer${q.answer.length > 14 ? ' long' : ''}">${esc(q.answer)}</p>
+           ${q.ref ? `<p class="small" style="margin-top:8px">Quelle: <a href="${esc(q.ref)}" target="_blank" rel="noopener noreferrer">${esc(host(q.ref))}</a></p>` : ''}</div>`
+      : `<div class="card hidden-card">Lösung ist noch verdeckt</div>`}`;
 }
 
 const VIEWS = {
@@ -248,9 +306,6 @@ const VIEWS = {
     const { qi, step } = state.current;
     const q = QUESTIONS[qi];
     const s = STEPS[step];
-    const tip = (n, text) => step >= n
-      ? `<div class="card revealed"><h2>Tipp ${n}</h2><p>${esc(text)}</p></div>`
-      : `<div class="card hidden-card">Tipp ${n} ist noch verdeckt</div>`;
     return `
       <div class="row" style="justify-content:space-between">
         <span class="badge">Frage ${state.round}</span>
@@ -259,13 +314,7 @@ const VIEWS = {
       <div class="progress" aria-label="Schritt ${step + 1} von ${STEPS.length}">
         ${STEPS.map((_, i) => `<span class="${i <= step ? 'on' : ''}"></span>`).join('')}
       </div>
-      <div class="card"><h2>Frage</h2><p class="question">${esc(q.q)}</p></div>
-      ${tip(1, q.tip1)}
-      ${tip(2, q.tip2)}
-      ${step >= 3
-        ? `<div class="card revealed"><h2>Lösung</h2><p class="answer${q.answer.length > 14 ? ' long' : ''}">${esc(q.answer)}</p>
-             ${q.ref ? `<p class="small" style="margin-top:8px">Quelle: <a href="${esc(q.ref)}" target="_blank" rel="noopener noreferrer">${esc(host(q.ref))}</a></p>` : ''}</div>`
-        : `<div class="card hidden-card">Lösung ist noch verdeckt</div>`}
+      ${questionCards(q, step)}
       <p class="instruction">${esc(s.todo)}</p>
       <div class="spacer"></div>
       <button class="primary" data-act="next">${esc(s.next)}</button>
@@ -281,10 +330,47 @@ const VIEWS = {
       <p class="muted">Frage ${state.round} · ${remaining()} von ${QUESTIONS.length} Fragen übrig</p>
       <div class="stack">
         <button class="ghost" data-act="back">Zurück zum Spiel</button>
+        ${state.last !== null ? `<button class="ghost" data-act="showLast">Letzte Lösung nochmal zeigen</button>` : ''}
+        <button class="ghost" data-act="share">Fortschritt auf anderes Handy übertragen</button>
         <button class="ghost" data-act="newGame">Neues Spiel (gespielte Fragen bleiben weg)</button>
         <button class="ghost danger" data-act="resetQuestions">Alle Fragen wieder freigeben</button>
       </div>
-      <p class="muted small">Gespielte Fragen werden auf diesem Gerät gemerkt, damit beim nächsten Spieleabend nichts doppelt kommt.</p>`;
+      <p class="muted small">Gespielte Fragen werden auf diesem Gerät gemerkt, damit beim nächsten Spieleabend nichts doppelt kommt. Mit „Fortschritt übertragen“ nehmt ihr sie auf ein anderes Handy mit.</p>`;
+  },
+
+  last() {
+    return `
+      <div class="row"><span class="badge">Letzte Lösung</span></div>
+      ${questionCards(QUESTIONS[state.last], 3)}
+      <div class="spacer"></div>
+      <button class="primary" data-act="back" autofocus>Zurück zum Spiel</button>`;
+  },
+
+  share() {
+    const played = new Set(state.used).size;
+    return `
+      <h1>Fortschritt übertragen</h1>
+      <p class="muted">Öffne diesen Link auf dem anderen Handy. Dort werden die ${played} gespielten Fragen übernommen, damit nichts doppelt kommt.</p>
+      <div class="card small" style="overflow-wrap:anywhere">${esc(transferLink())}</div>
+      <div class="spacer"></div>
+      <p class="muted small" role="status">${esc(shareNotice)}</p>
+      ${navigator.share ? `<button class="primary" data-act="shareLink">Link teilen</button>` : ''}
+      <button class="${navigator.share ? 'ghost' : 'primary'}" data-act="copyLink">Link kopieren</button>
+      <button class="link" data-act="back">Zurück</button>`;
+  },
+
+  import() {
+    const known = new Set(state.used);
+    const fresh = pendingImport.filter(i => !known.has(i)).length;
+    return `
+      <h1>Fortschritt übernehmen?</h1>
+      <p class="muted">Der Link enthält ${pendingImport.length} gespielte Fragen. ${fresh
+        ? `${fresh} davon sind auf diesem Handy noch offen und werden danach als gespielt markiert.`
+        : 'Alle davon sind auf diesem Handy schon als gespielt markiert.'}</p>
+      <p class="muted small">Was auf diesem Handy schon gespielt wurde, bleibt erhalten.</p>
+      <div class="spacer"></div>
+      <button class="primary" data-act="acceptImport" autofocus>Übernehmen</button>
+      <button class="link" data-act="declineImport">Nicht übernehmen</button>`;
   },
 
   empty() {
@@ -315,6 +401,27 @@ const ACTIONS = {
     state.used = state.current ? [state.current.qi] : [];
     view = state.current ? 'round' : 'start';
   },
+  showLast() { view = 'last'; },
+  share() { shareNotice = ''; view = 'share'; },
+  shareLink() {
+    navigator.share({ title: 'Duell um die Geld', url: transferLink() })
+      .catch(e => { if (e.name !== 'AbortError') ACTIONS.copyLink(); });
+  },
+  copyLink() {
+    const done = msg => { shareNotice = msg; if (view === 'share') render(); };
+    navigator.clipboard.writeText(transferLink())
+      .then(() => done('Link kopiert. Jetzt auf dem anderen Handy öffnen.'),
+            () => done('Kopieren ging nicht. Bitte den Link oben von Hand markieren und kopieren.'));
+  },
+  acceptImport() {
+    state.used = [...new Set([...state.used, ...pendingImport])];
+    ACTIONS.declineImport();
+  },
+  declineImport() {
+    pendingImport = null;
+    clearLinkHash();
+    view = state.current ? 'round' : 'start';
+  },
 };
 
 app.addEventListener('click', e => {
@@ -324,6 +431,7 @@ app.addEventListener('click', e => {
   render();
   keepAwake();
 });
+window.addEventListener('hashchange', () => { if (readImportLink()) render(); });
 
 // Keep the screen on while everyone is watching it.
 let wakeLock = null;
